@@ -131,6 +131,53 @@ namespace VixenModules.Media.Audio
 		}
 
 		/// <summary>
+		/// Decodes the entire media file into a single mono channel of floating point samples, one value per
+		/// audio frame, regardless of the source channel count, bit depth, or encoding.
+		/// </summary>
+		/// <remarks>
+		/// Multichannel audio is downmixed by averaging all channels of each frame. Samples are decoded through
+		/// <see cref="AudioFileReader"/> as normalized IEEE float values and then multiplied by
+		/// <paramref name="scale"/>. The returned array length equals the number of frames in the file, so a
+		/// sample's index divided by <see cref="Frequency"/> is its time offset in seconds.
+		/// </remarks>
+		/// <param name="scale">Factor applied to each normalized (-1 to 1) sample. Defaults to 1.</param>
+		/// <returns>The mono samples, or an empty array if no media is loaded.</returns>
+		public float[] GetMonoAudioSamples(float scale = 1f)
+		{
+			if (_audioSystem == null) return Array.Empty<float>();
+
+			using (var audioFileReader = new AudioFileReader(_audioSystem.Filename))
+			{
+				int channels = Math.Max(1, audioFileReader.WaveFormat.Channels);
+				var monoSamples = new List<float>((int)(audioFileReader.Length / 4 / channels));
+				var readBuffer = new float[audioFileReader.WaveFormat.SampleRate * channels];
+				int buffered = 0;
+				int samplesRead;
+				while ((samplesRead = audioFileReader.Read(readBuffer, buffered, readBuffer.Length - buffered)) > 0)
+				{
+					buffered += samplesRead;
+					int wholeFrameSamples = buffered - (buffered % channels);
+					for (int i = 0; i < wholeFrameSamples; i += channels)
+					{
+						float sum = 0f;
+						for (int c = 0; c < channels; c++)
+						{
+							sum += readBuffer[i + c];
+						}
+						monoSamples.Add(sum / channels * scale);
+					}
+
+					// Carry any partial frame over to the start of the buffer for the next read.
+					int remainder = buffered - wholeFrameSamples;
+					Array.Copy(readBuffer, wholeFrameSamples, readBuffer, 0, remainder);
+					buffered = remainder;
+				}
+
+				return monoSamples.ToArray();
+			}
+		}
+
+		/// <summary>
 		/// Gets the range of samples converted to a mono channel
 		/// </summary>
 		/// <param name="startSample"></param>

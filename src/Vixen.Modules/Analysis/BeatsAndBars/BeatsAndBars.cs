@@ -17,11 +17,11 @@ namespace VixenModules.Analysis.BeatsAndBars
 		private IDictionary<int, ICollection<ManagedFeature>> _featureSet;
 		private readonly Audio _audioModule;
 
-		private byte[] _bSamples;
 		private float[] _fSamplesAll;
 		private float[] _fSamplesPreview;
 
 		private const int PreviewTime = 10;
+		private const float Int16SampleScale = short.MaxValue;
 
 		public BeatsAndBars(Audio module)
 		{
@@ -422,17 +422,10 @@ namespace VixenModules.Analysis.BeatsAndBars
 				_plugin = new QMBarBeatTrack(_audioModule.Frequency);
 				try
 				{
-					_bSamples = _audioModule.GetRawAudioSamples();
-					_fSamplesAll = new float[_bSamples.Length / _audioModule.BytesPerSample];
+					// One mono sample per audio frame so that sample index / Frequency is the real time offset,
+					// independent of the source channel count or bit depth. Scaled to the 16-bit PCM range.
+					_fSamplesAll = _audioModule.GetMonoAudioSamples(Int16SampleScale);
 					_fSamplesPreview = new float[(int)(_audioModule.Frequency * PreviewTime)];
-
-					int dataStep = _audioModule.BytesPerSample;
-
-					for (int j = 0, sampleNum = 0; j < _bSamples.Length; j += dataStep, sampleNum++)
-					{
-						_fSamplesAll[sampleNum] = dataStep == 2 ?
-							BitConverter.ToInt16(_bSamples, j) : BitConverter.ToInt32(_bSamples, j);
-					}
 
 					Array.Copy(_fSamplesAll,
 								_fSamplesPreview,
